@@ -1,0 +1,87 @@
+#!/bin/sh
+
+# Attach to the tmux or zellij session of a running Slurm job, through the cluster login node
+#
+# Requires local ssh aliases for the compute nodes, named <prefix><node>.
+# Zellij needs an explicit socket because it relies on $XDG_RUNTIME_DIR or $TMPDIR, which differ between the job and ssh (tmux always uses /tmp).
+
+set -eu
+
+usage() {
+  cat <<EOF
+Usage: connect [-l login-host] [-n job-name] [-p prefix]
+
+  -l  ssh alias of the cluster login node (default: telecom-gpu)
+  -n  name of the job running the zellij/tmux session and of the zellij/tmux session (default: remote)
+  -p  prefix of the local ssh aliases for the compute nodes, e.g. tp- for tp-node12 (default: none)
+EOF
+}
+
+login=telecom-gpu
+name=remote
+prefix=
+
+# Parse flags
+while getopts l:n:p:h opt; do
+  case $opt in
+  l) login=$OPTARG ;;
+  n) name=$OPTARG ;;
+  p) prefix=$OPTARG ;;
+  h)
+    usage
+    exit 0
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+  esac
+done
+
+# Prevent positional arguments
+shift $((OPTIND - 1))
+if [ $# -gt 0 ]; then
+  usage >&2
+  exit 2
+fi
+
+# Run a command on the login node, in a login shell so that Slurm is on the PATH
+on_login() {
+  ssh "$login" "bash -lc \"$1\""
+}
+
+info=$(on_login "squeue --me -n $name -h -t R -o %i,%N" | head -n 1)
+if [ -z "$info" ]; then
+  echo "No running '$name' job found. Jobs on the cluster:"
+  on_login "squeue --me"
+  exit 1
+fi
+
+# Extract info
+IFS=, read -r jobid node <<EOF
+$info
+EOF
+
+# Attach commands
+
+# Zellij
+zellij_sockets="ZELLIJ_SOCKET_DIR=/tmp/zellij"
+zellij_found="$zellij_sockets zellij list-sessions -n -s 2>/dev/null | grep -qx $name"
+zellij_attach="pkill -u \"\$USER\" -f \"^zellij attach $name\"; $zellij_sockets exec zellij attach $name"
+
+# Tmux
+tmux_found="tmux has-session -t $name 2>/dev/null"
+tmux_attach="exec tmux attach-session -d -t $name"
+
+attach="
+if $zellij_found; then
+  $zellij_attach
+elif $tmux_found; then
+  $tmux_attach
+else
+  echo \"No zellij or tmux session named $name on \$(hostname)\"
+  exit 1
+fi"
+
+echo "Attaching to job $jobid on $node"
+exec ssh -t "$prefix$node" "bash -lc '$attach'"

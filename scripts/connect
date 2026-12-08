@@ -66,7 +66,8 @@ EOF
 
 # Zellij
 zellij_sockets="ZELLIJ_SOCKET_DIR=/tmp/zellij"
-zellij_found="$zellij_sockets zellij list-sessions -n -s 2>/dev/null | grep -qx $name"
+# The list also has exited sessions (saved in ~/.cache for resurrection), marked EXITED
+zellij_found="$zellij_sockets zellij list-sessions -n 2>/dev/null | grep \"^$name \" | grep -qv EXITED"
 zellij_attach="pkill -u \"\$USER\" -f \"^zellij attach $name\"; $zellij_sockets exec zellij attach $name"
 
 # Tmux

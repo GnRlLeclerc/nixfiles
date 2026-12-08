@@ -19,6 +19,7 @@ in
     home.packages = with pkgs; [
       cudatoolkit
       cudaPackages.cuda_cudart
+      apptainer # singularity
     ];
   };
 }

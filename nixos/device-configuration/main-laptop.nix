@@ -1,5 +1,6 @@
 # Configuration for my main personal laptop
-_: {
+{ pkgs, ... }:
+{
   imports = [
     ../base-configuration.nix
     ../hardware-configuration/main-laptop.nix
@@ -20,6 +21,11 @@ _: {
   hardware.nvidia.moduleParams.nvidia.NVreg_EnableGpuFirmware = 0;
 
   services.fwupd.enable = true;
+
+  # Unblock bluetooth when powered on (is blocked by default on this laptop)
+  services.udev.extraRules = ''
+    ACTION=="add", SUBSYSTEM=="rfkill", ATTR{name}=="ideapad_bluetooth", RUN+="${pkgs.util-linux}/bin/rfkill unblock bluetooth"
+  '';
 
   # Battery life (Lenovo IdeaPad/Yoga): STOP=1 enables conservation mode (~60%), START is ignored
   services.tlp.settings = {
